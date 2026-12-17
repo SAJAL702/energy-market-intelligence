@@ -1,0 +1,43 @@
+x-app: &app
+  build: .
+  environment:
+    DATABASE_URL: postgresql://grid:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db/grid
+    MARKET_CSV: ${MARKET_CSV:-}
+    MODEL: ${MODEL:-Ridge}
+    OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+    OLLAMA_URL: http://ollama:11434
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: grid
+      POSTGRES_DB: grid
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - market:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grid -d grid"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  dashboard:
+    <<: *app
+    ports: ["127.0.0.1:8501:8501"]
+  worker:
+    <<: *app
+    command: ["python","pipeline.py","--every-hours","${INTERVAL_HOURS:-24}"]
+    volumes:
+      - ./input:/app/input:ro
+  ollama:
+    profiles: ["ai"]
+    image: ollama/ollama:latest
+    volumes:
+      - models:/root/.ollama
+volumes:
+  market:
+  models:
+
